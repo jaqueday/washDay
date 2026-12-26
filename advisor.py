@@ -111,19 +111,6 @@ def best_plan(pv, house, soc, kind, start=0):
                     "grid_kwh": max(grid, 0.0), "kwh": sum(load.values())}
     return best
 
-def line_window(hours, sunrise_h, sunset_h, start=0):
-    """Longest daylight stretch that is good enough for the outdoor line."""
-    best, run = None, []
-    for h in range(24):
-        w = hours[h]
-        ok = (h >= max(start, sunrise_h + 1, 8) and h < sunset_h
-              and w["rain_mm"] < 0.1 and w["rain_prob"] <= 30
-              and w["humidity"] <= 82 and w["temp"] >= 5)
-        run = run + [h] if ok else []
-        if len(run) >= 5 and (best is None or len(run) > best[1] - best[0]):
-            best = (run[0], run[-1] + 1)
-    return best
-
 def pv_by_hour(hours, house):
     return [(house.kwp * w["gti"] + house.kwp2 * w.get("gti2", 0.0)) / 1000 * house.performance
             for w in hours]
@@ -134,11 +121,7 @@ def advise_day(day, house, soc, start=0):
     soc = min(max(soc, 0.0), house.battery_kwh)
     dryer = best_plan(pv, house, soc, "dryer", start)
     dehum = best_plan(pv, house, soc, "dehumidifier", start)
-    line = line_window(hours, day["sunrise_h"], day["sunset_h"], start)
-    if line:
-        verdict, title = "line", "Wash and hang outside"
-        why = f"Looks dry enough on the line from {line[0]:02d}:00 to {line[1]:02d}:00."
-    elif dryer and (not dehum or dryer["cost"] - dehum["cost"] <= house.margin):
+    if dryer and (not dehum or dryer["cost"] - dehum["cost"] <= house.margin):
         verdict, title = "dry", "Wash and tumble dry"
         diff = dryer["cost"] - dehum["cost"] if dehum else 0
         why = (f"The dryer costs about €{dryer['cost']:.2f} for wash and dry"
@@ -153,7 +136,7 @@ def advise_day(day, house, soc, start=0):
         verdict, title, why = "wait", "Leave it for tomorrow", "Too late to start a load inside your chosen hours."
     soc_end = simulate(pv, house, soc, start=start)[1]
     return {"date": day["date"], "verdict": verdict, "title": title, "why": why,
-            "dryer": dryer, "dehumidifier": dehum, "line": line,
+            "dryer": dryer, "dehumidifier": dehum,
             "solar_kwh": sum(pv[start:]), "solar_total_kwh": sum(pv), "pv": pv,
             "soc_end": soc_end}
 

@@ -1,8 +1,8 @@
 from advisor import House, advise, simulate, extra_cost
 
-def day(gti=0, humidity=90, rain=0.0):
-    hours = [{"temp": 9, "humidity": humidity, "wind": 10, "cloud": 80, "rain_mm": rain,
-              "rain_prob": 0, "gti": gti if 9 <= h < 16 else 0} for h in range(24)]
+def day(gti=0, humidity=90):
+    hours = [{"temp": 9, "humidity": humidity, "wind": 10, "cloud": 80,
+              "gti": gti if 9 <= h < 16 else 0} for h in range(24)]
     return {"date": "2026-12-26", "hours": hours, "sunrise_h": 8.7, "sunset_h": 18.0}
 
 def test_energy_balances_without_battery():
@@ -19,9 +19,9 @@ def test_cheap_dryer_wins_and_hungry_dryer_loses():
     assert advise([day()], House(dryer_kwh=1.0), 50, 8)[0]["verdict"] == "dry"
     assert advise([day()], House(dryer_kwh=4.5), 50, 8)[0]["verdict"] == "hang"
 
-def test_dry_bright_day_goes_outside_but_rain_does_not():
-    assert advise([day(500, humidity=65)], House(), 50, 8)[0]["verdict"] == "line"
-    assert advise([day(500, 65, rain=1)], House(), 50, 8)[0]["line"] is None
+def test_only_the_two_indoor_options():
+    for d in (day(), day(500, humidity=50)):
+        assert advise([d], House(), 50, 8)[0]["verdict"] in ("dry", "hang")
 
 def test_late_evening_waits():
     assert advise([day()], House(), 50, 22)[0]["verdict"] == "wait"

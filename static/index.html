@@ -106,9 +106,8 @@ async function load(){
   }
 }
 function plan(p,second){return p?`wash ${hh(p.start)}, ${second} ${hh(p.then)}`:""}
-const words={line:["☀️","Hang it outside"],dry:["🌀","Use the dryer"],hang:["💧","Use the dehumidifier"],wait:["🌙","Leave it for tomorrow"]};
+const words={dry:["🌀","Use the dryer"],hang:["💧","Use the dehumidifier"],wait:["🌙","Leave it for tomorrow"]};
 function explain(t){
-  if(t.verdict==="line")return[`Put the wash on and have it on the line by ${hh(t.line[0])}.`,`Looks dry until ${hh(t.line[1])}.`];
   const p=t.verdict==="dry"?t.dryer:t.verdict==="hang"?t.dehumidifier:null;
   if(!p)return["It's too late to start a wash today.",""];
   const then=t.verdict==="dry"?"then into the dryer":"then hang it up with the dehumidifier on";
@@ -151,10 +150,11 @@ function render(d){
   const o=$("options");o.replaceChildren();
   for(const[name,p,second]of[["Tumble dryer",t.dryer,"dry"],["Dehumidifier",t.dehumidifier,"dehumidifier"]])
     row(o,name,p?`€${p.cost.toFixed(2)} · ${p.grid_kwh.toFixed(1)} kWh extra from grid · ${plan(p,second)}`:"too late today");
-  row(o,"Outside line",t.line?`${hh(t.line[0])} to ${hh(t.line[1])}`:"not a good day");
   const w=$("week");w.replaceChildren();
-  for(const x of d.days.slice(1))
-    row(w,day(x.date,{weekday:"long",day:"numeric"}),words[x.verdict].join(" "));
+  for(const x of d.days.slice(1)){
+    const p=x.verdict==="dry"?x.dryer:x.dehumidifier;
+    row(w,day(x.date,{weekday:"long",day:"numeric"}),words[x.verdict].join(" ")+(p?` · €${p.cost.toFixed(2)}`:""));
+  }
   if(!$("form").children.length)buildForm(d.house);
   $("rest").hidden=false;
 }

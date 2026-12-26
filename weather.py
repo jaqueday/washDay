@@ -3,7 +3,7 @@ import time
 import httpx
 
 URL = "https://api.open-meteo.com/v1/forecast"
-HOURLY = ("temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,"
+HOURLY = ("temperature_2m,relative_humidity_2m,"
           "wind_speed_10m,cloud_cover,global_tilted_irradiance")
 DAILY = "sunrise,sunset,daylight_duration,sunshine_duration"
 _cache = {}
@@ -37,12 +37,10 @@ def to_days(raw, raw2=None):
             i = index.get(f"{date}T{hour:02d}:00")
             if i is None:  # the hour skipped by the clock change
                 i = index[f"{date}T{max(hour - 1, 0):02d}:00"]
-            # Radiation and rain are totals for the PRECEDING hour, so read one ahead.
+            # Radiation is averaged over for the PRECEDING hour, so read one ahead.
             j = min(i + 1, len(h["time"]) - 1)
             w = {"temp": num(h["temperature_2m"][i]), "humidity": num(h["relative_humidity_2m"][i]),
                  "wind": num(h["wind_speed_10m"][i]), "cloud": num(h["cloud_cover"][i]),
-                 "rain_mm": num(h["precipitation"][j]),
-                 "rain_prob": num(h["precipitation_probability"][j]),
                  "gti": num(h["global_tilted_irradiance"][j])}
             if raw2:
                 k = index2.get(h["time"][j])
