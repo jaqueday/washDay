@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sun · laundry day</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--line:#e3e1da;--bar:#2a78d6;--accent:#eda100}
+@media (prefers-color-scheme:dark){:root{--bg:#111110;--card:#1a1a19;--ink:#fff;--ink2:#c3c2b7;--line:#33322f;--bar:#3987e5;--accent:#c98500}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:15px;font-weight:600;color:var(--ink2);margin:0 0 12px}
+h2{font-size:15px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+#verdict{border-top:5px solid var(--accent)}
+#title{font-size:28px;line-height:1.15;font-weight:700;margin:0 0 8px}
+a{color:var(--bar)}p{margin:0 0 6px}.muted{color:var(--ink2);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.stats b{display:block;font-size:20px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}.row span:last-child{text-align:right;color:var(--ink2)}
+#bars{display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1px solid var(--line)}
+#bars div{flex:1;height:100%;display:flex;align-items:flex-end}
+#bars i{display:block;width:100%;background:var(--bar);border-radius:4px 4px 0 0}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)}
+label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;font-size:14px}
+input[type=number]{width:90px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=range]{width:100%;accent-color:var(--bar)}
+summary{cursor:pointer;font-weight:600}
+h3{font-size:13px;color:var(--ink2);margin:14px 0 4px}
+button{padding:10px 16px;border:0;border-radius:10px;background:var(--bar);color:#fff;font:inherit;margin-top:10px;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1 id="head">Laundry day</h1>
+<section class="card" id="verdict" aria-live="polite">
+  <p id="title">Checking the sky…</p><p id="why"></p><p class="muted" id="when"></p>
+</section>
+<section class="card">
+  <label for="soc"><b>Battery right now</b><span id="socv"></span></label>
+  <input id="soc" type="range" min="0" max="100" step="5">
+</section>
+<div id="rest" hidden>
+<section class="card"><div class="stats" id="stats"></div></section>
+<section class="card">
+  <h2>Estimated solar today</h2>
+  <div id="bars"></div><div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+  <p class="muted" id="tip" style="margin-top:6px">Tap a bar to see that hour.</p>
+</section>
+<section class="card"><h2>Today's options</h2><div id="options"></div></section>
+<section class="card"><h2>Days ahead</h2><div id="week"></div>
+  <p class="muted">Later days assume the battery carries over with no night charging.</p></section>
+</div>
+<details class="card"><summary>Our house</summary>
+  <p class="muted">These start as typical values. Put in yours; they are saved on this device.</p>
+  <form id="form"></form>
+</details>
+<p class="muted">Forecast by <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Solar and costs are estimates.</p>
+</main>
+<script>
+const groups={
+ "Solar":{kwp:"Panels (kWp)",tilt:"Roof tilt (°)",azimuth:"Direction (0 south, -90 east, 90 west)",kwp2:"Second roof (kWp, 0 if none)",tilt2:"Second tilt (°)",azimuth2:"Second direction"},
+ "Battery and house":{battery_kwh:"Usable battery (kWh)",battery_kw:"Max battery power (kW)",base_kw:"Background house load (kW)"},
+ "Tariff":{day_rate:"Day rate (€/kWh)",night_rate:"Night rate (€/kWh)",night_start:"Night starts (hour)",night_end:"Night ends (hour)",export_rate:"Export payment (€/kWh)"},
+ "Appliances":{washer_kwh:"Washer (kWh per load)",washer_h:"Wash time (hours)",dryer_kwh:"Dryer (kWh per load)",dryer_h:"Dry time (hours)",dehum_kw:"Dehumidifier (kW)",dehum_h:"Dehumidifier run (hours)"},
+ "Preferences":{earliest:"Earliest wash start (hour)",latest:"Latest wash start (hour)",done_by:"Dryer finished by (hour)",margin:"Extra € worth paying to tumble dry"}};
+const $=id=>document.getElementById(id);
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let saved=store.get("house")||{};
+$("soc").value=store.get("soc")??50;
+const showSoc=()=>$("socv").textContent=$("soc").value+"%";
+const hh=h=>String(h).padStart(2,"0")+":00";
+const day=(d,o)=>new Date(d+"T12:00").toLocaleDateString("en-IE",o);
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function row(parent,a,b){const r=el("div","");r.className="row";r.append(el("span",a),el("span",b));parent.append(r)}
+
+function buildForm(house){
+  const f=$("form");f.replaceChildren();
+  for(const[name,items]of Object.entries(groups)){
+    f.append(el("h3",name));
+    for(const[key,text]of Object.entries(items)){
+      const l=el("label",text),i=el("input","");
+      i.type="number";i.step="any";i.name=key;i.value=house[key];l.append(i);f.append(l);
+    }
+  }
+  const b=el("button","Save and recalculate");f.append(b);
+}
+let seq=0;
+async function load(){
+  const mine=++seq;
+  const q=new URLSearchParams({...saved,soc:$("soc").value});
+  try{
+    const r=await fetch("/api/advice?"+q);
+    if(!r.ok)throw new Error((await r.json()).detail);
+    const data=await r.json();
+    if(mine===seq)render(data);
+  }catch(e){
+    $("title").textContent="No forecast right now";$("why").textContent=e.message;$("when").textContent="";$("rest").hidden=true;
+  }
+}
+function plan(p,second){return p?`wash ${hh(p.start)}, ${second} ${hh(p.then)}`:""}
+function render(d){
+  const t=d.days[0];
+  $("head").textContent=`${day(t.date,{weekday:"long",day:"numeric",month:"long"})} · ${d.place} · updated ${d.updated}`;
+  $("title").textContent=t.title;$("why").textContent=t.why;
+  $("when").textContent=t.verdict==="dry"?"Best plan: "+plan(t.dryer,"dry"):t.verdict==="hang"?"Best plan: "+plan(t.dehumidifier,"dehumidifier"):t.verdict==="line"?`Have it washed and out by ${hh(t.line[0])}.`:"";
+  $("stats").replaceChildren(...[
+    ["Temperature",Math.round(d.now.temp)+"°C"],["Humidity",Math.round(d.now.humidity)+"%"],["Cloud",Math.round(d.now.cloud)+"%"],
+    ["Sunrise",t.sunrise],["Sunset",t.sunset],["Sunshine",t.sunshine_h.toFixed(1)+" h"],
+    ["Daylight",t.daylight_h.toFixed(1)+" h"],["Wind",Math.round(d.now.wind)+" km/h"],["Solar today",t.solar_total_kwh.toFixed(1)+" kWh"]
+  ].map(([a,b])=>{const s=el("div",a);s.className="muted";const v=el("b",b);v.style.color="var(--ink)";s.prepend(v);return s}));
+  const max=Math.max(...t.pv,0.5);
+  $("bars").replaceChildren(...t.pv.map((v,h)=>{
+    const c=el("div",""),i=el("i","");i.style.height=(v/max*100)+"%";c.append(i);
+    const text=`${hh(h)}: about ${v.toFixed(2)} kWh`;c.title=text;c.onclick=c.onmouseenter=()=>$("tip").textContent=text;return c}));
+  const o=$("options");o.replaceChildren();
+  for(const[name,p,second]of[["Tumble dryer",t.dryer,"dry"],["Dehumidifier",t.dehumidifier,"dehumidifier"]])
+    row(o,name,p?`€${p.cost.toFixed(2)} · ${p.grid_kwh.toFixed(1)} kWh extra from grid · ${plan(p,second)}`:"too late today");
+  row(o,"Outside line",t.line?`${hh(t.line[0])} to ${hh(t.line[1])}`:"not a good day");
+  const w=$("week");w.replaceChildren();
+  for(const x of d.days.slice(1))
+    row(w,`${day(x.date,{weekday:"short",day:"numeric"})} · ${x.solar_total_kwh.toFixed(1)} kWh sun`,x.title);
+  if(!$("form").children.length)buildForm(d.house);
+  $("rest").hidden=false;
+}
+$("soc").oninput=showSoc;
+$("soc").onchange=()=>{store.set("soc",+$("soc").value);load()};
+$("form").onsubmit=e=>{e.preventDefault();saved=Object.fromEntries(new FormData(e.target));store.set("house",saved);load();scrollTo(0,0)};
+showSoc();load();
+</script>
+</body>
+</html>
