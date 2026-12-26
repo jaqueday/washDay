@@ -23,6 +23,9 @@ a{color:var(--bar)}p{margin:0 0 6px}.muted{color:var(--ink2);font-size:14px}
 #bars{display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1px solid var(--line)}
 #bars div{flex:1;height:100%;display:flex;align-items:flex-end}
 #bars i{display:block;width:100%;background:var(--bar);border-radius:4px 4px 0 0}
+#sun{display:block;width:100%;height:auto;margin:6px 0 2px}
+#sun text{fill:var(--ink2);font-size:11px}
+details>div{margin-top:8px}
 .axis{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)}
 label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;font-size:14px}
 input[type=number]{width:90px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
@@ -39,19 +42,21 @@ button{padding:10px 16px;border:0;border-radius:10px;background:var(--bar);color
   <p id="title">Checking the sky…</p><p id="why"></p><p class="muted" id="when"></p>
 </section>
 <section class="card">
-  <label for="soc"><b>Battery right now</b><span id="socv"></span></label>
+  <label for="soc"><b>How full is the battery?</b><span id="socv"></span></label>
   <input id="soc" type="range" min="0" max="100" step="5">
 </section>
 <div id="rest" hidden>
 <section class="card"><div class="stats" id="stats"></div></section>
 <section class="card">
-  <h2>Estimated solar today</h2>
-  <div id="bars"></div><div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
-  <p class="muted" id="tip" style="margin-top:6px">Tap a bar to see that hour.</p>
+  <h2>Sun and solar today</h2>
+  <p class="muted" id="place"></p>
+  <svg id="sun" viewBox="0 0 320 112" role="img"></svg>
+  <div id="bars"></div><div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  <p class="muted" id="tip" style="margin-top:6px">Bars show estimated solar power. Tap one for that hour.</p>
 </section>
-<section class="card"><h2>Today's options</h2><div id="options"></div></section>
 <section class="card"><h2>Days ahead</h2><div id="week"></div>
-  <p class="muted">Later days assume the battery carries over with no night charging.</p></section>
+  </section>
+<details class="card"><summary>Show the costs</summary><div id="options"></div></details>
 </div>
 <details class="card"><summary>Our house</summary>
   <p class="muted">These start as typical values. Put in yours; they are saved on this device.</p>
@@ -101,11 +106,39 @@ async function load(){
   }
 }
 function plan(p,second){return p?`wash ${hh(p.start)}, ${second} ${hh(p.then)}`:""}
+const words={line:["☀️","Hang it outside"],dry:["🌀","Use the dryer"],hang:["💧","Use the dehumidifier"],wait:["🌙","Leave it for tomorrow"]};
+function explain(t){
+  if(t.verdict==="line")return[`Put the wash on and have it on the line by ${hh(t.line[0])}.`,`Looks dry until ${hh(t.line[1])}.`];
+  const p=t.verdict==="dry"?t.dryer:t.verdict==="hang"?t.dehumidifier:null;
+  if(!p)return["It's too late to start a wash today.",""];
+  const then=t.verdict==="dry"?"then into the dryer":"then hang it up with the dehumidifier on";
+  return[`Start the wash at ${hh(p.start)}, ${then} at ${hh(p.then)}.`,p.cost>0.005?`About €${p.cost.toFixed(2)} of electricity.`:"Solar covers it."];
+}
+function drawSun(d,t){
+  const mins=s=>+s.slice(0,2)*60+ +s.slice(3),x=m=>m/1440*320;
+  const rise=mins(t.sunrise),set=mins(t.sunset),now=d.now_hour*60+d.now_minute,base=84,h=64;
+  const a=x(rise),b=x(set),mid=(a+b)/2,arc=`M${a},${base} Q${mid},${base-2*h} ${b},${base}`;
+  let out=`<line x1="0" x2="320" y1="${base}" y2="${base}" stroke="var(--line)"/>
+    <path d="${arc} Z" fill="var(--accent)" opacity=".14"/>
+    <path d="${arc}" fill="none" stroke="var(--accent)" stroke-width="2"/>
+    <circle cx="${a}" cy="${base}" r="4" fill="var(--accent)"/><circle cx="${b}" cy="${base}" r="4" fill="var(--accent)"/>
+    <text x="${a}" y="102" text-anchor="middle">Sunrise ${t.sunrise}</text>
+    <text x="${b}" y="102" text-anchor="middle">Sunset ${t.sunset}</text>`;
+  if(now>rise&&now<set){
+    const p=(now-rise)/(set-rise),y=base-4*h*p*(1-p);
+    out+=`<circle cx="${x(now)}" cy="${y}" r="7" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/>
+      <text x="${x(now)}" y="${y-11}" text-anchor="middle">Now</text>`;
+  }
+  $("sun").innerHTML=out;
+  $("sun").setAttribute("aria-label",`Sunrise ${t.sunrise}, sunset ${t.sunset}`);
+}
 function render(d){
   const t=d.days[0];
   $("head").textContent=`${day(t.date,{weekday:"long",day:"numeric",month:"long"})} · ${d.place} · updated ${d.updated}`;
-  $("title").textContent=t.title;$("why").textContent=t.why;
-  $("when").textContent=t.verdict==="dry"?"Best plan: "+plan(t.dryer,"dry"):t.verdict==="hang"?"Best plan: "+plan(t.dehumidifier,"dehumidifier"):t.verdict==="line"?`Have it washed and out by ${hh(t.line[0])}.`:"";
+  const[main,extra]=explain(t);
+  $("title").textContent=words[t.verdict].join(" ");$("why").textContent=main;$("when").textContent=extra;
+  $("place").textContent=`Calculated for ${d.place} (${d.lat.toFixed(3)}, ${d.lon.toFixed(3)})`;
+  drawSun(d,t);
   $("stats").replaceChildren(...[
     ["Temperature",Math.round(d.now.temp)+"°C"],["Humidity",Math.round(d.now.humidity)+"%"],["Cloud",Math.round(d.now.cloud)+"%"],
     ["Sunrise",t.sunrise],["Sunset",t.sunset],["Sunshine",t.sunshine_h.toFixed(1)+" h"],
@@ -121,7 +154,7 @@ function render(d){
   row(o,"Outside line",t.line?`${hh(t.line[0])} to ${hh(t.line[1])}`:"not a good day");
   const w=$("week");w.replaceChildren();
   for(const x of d.days.slice(1))
-    row(w,`${day(x.date,{weekday:"short",day:"numeric"})} · ${x.solar_total_kwh.toFixed(1)} kWh sun`,x.title);
+    row(w,day(x.date,{weekday:"long",day:"numeric"}),words[x.verdict].join(" "));
   if(!$("form").children.length)buildForm(d.house);
   $("rest").hidden=false;
 }

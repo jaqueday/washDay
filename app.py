@@ -13,7 +13,7 @@ from advisor import House, advise
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 LAT = float(os.getenv("LAT", "52.134"))   # Mallow
 LON = float(os.getenv("LON", "-8.641"))
-PLACE = os.getenv("PLACE", "Mallow")
+PLACE = os.getenv("PLACE", "Mallow, Co. Cork")
 INDEX = Path(__file__).parent / "static" / "index.html"
 
 def defaults():
@@ -48,5 +48,5 @@ async def advice(request: Request, soc: float = 50):
         result.update({k: day[k] for k in ("sunrise", "sunset", "daylight_h", "sunshine_h")})
         temps = [h["temp"] for h in day["hours"]]
         result.update(tmin=min(temps), tmax=max(temps))
-    return {"place": PLACE, "updated": now.strftime("%H:%M"), "now_hour": now.hour,
+    return {"place": PLACE, "lat": LAT, "lon": LON, "now_minute": now.minute, "updated": now.strftime("%H:%M"), "now_hour": now.hour,
             "now": days[0]["hours"][now.hour], "house": house.__dict__, "days": results}
