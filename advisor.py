@@ -30,7 +30,8 @@ class House:
     earliest: int = 8           # earliest hour to start the washer
     latest: int = 20            # latest hour to start the washer
     done_by: int = 23           # tumble dryer must finish by this hour
-    margin: float = 0.25        # pay up to this much extra to have it dry today
+    night_dehum: int = 1        # 1: dehumidifier only runs on the night rate
+    margin: float = 0.0         # pay up to this much extra to have it dry today
 
     @classmethod
     def from_params(cls, params):
@@ -93,6 +94,7 @@ def spread(load, begin, hours, kwh):
 
 def best_plan(pv, house, soc, kind, start=0):
     """Cheapest washer start time for 'dryer' or 'dehumidifier'."""
+    night = kind != "dryer" and bool(house.night_dehum)
     best = None
     for t in range(max(house.earliest, start), min(house.latest, 23) + 1):
         load = {}
@@ -102,10 +104,21 @@ def best_plan(pv, house, soc, kind, start=0):
             hours, kwh = house.dryer_h, house.dryer_kwh
         else:
             hours, kwh = house.dehum_h, house.dehum_kw * house.dehum_h
-        if second + hours > (min(house.done_by, 24) if kind == "dryer" else 24):
-            continue
-        spread(load, second, hours, kwh)
-        cost, grid = extra_cost(pv, house, soc, load, start)
+        if night:
+            # Wash must be done before the night rate begins (if it begins in the evening).
+            if second > (house.night_start if house.night_start >= 12 else 24):
+                continue
+            second = house.night_start % 24
+            # Bought straight from the grid, so the battery is left alone.
+            night_cost = sum(house.dehum_kw * house.price((second + i) % 24) for i in range(hours))
+            cost, grid = extra_cost(pv, house, soc, load, start)
+            cost, grid = cost + night_cost, max(grid, 0.0) + kwh
+            load[second] = load.get(second, 0.0) + kwh  # only for the kWh total
+        else:
+            if second + hours > (min(house.done_by, 24) if kind == "dryer" else 24):
+                continue
+            spread(load, second, hours, kwh)
+            cost, grid = extra_cost(pv, house, soc, load, start)
         if best is None or cost < best["cost"] - 1e-9:
             best = {"start": t, "then": second, "cost": cost,
                     "grid_kwh": max(grid, 0.0), "kwh": sum(load.values())}

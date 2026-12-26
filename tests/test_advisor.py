@@ -16,8 +16,8 @@ def test_load_is_free_of_grid_when_sun_covers_it():
     assert grid == 0 and abs(cost - 2 * house.export_rate) < 1e-9
 
 def test_cheap_dryer_wins_and_hungry_dryer_loses():
-    assert advise([day()], House(dryer_kwh=1.0), 50, 8)[0]["verdict"] == "dry"
-    assert advise([day()], House(dryer_kwh=4.5), 50, 8)[0]["verdict"] == "hang"
+    assert advise([day()], House(dryer_kwh=1.0, night_dehum=0), 50, 8)[0]["verdict"] == "dry"
+    assert advise([day()], House(dryer_kwh=4.5, night_dehum=0), 50, 8)[0]["verdict"] == "hang"
 
 def test_only_the_two_indoor_options():
     for d in (day(), day(500, humidity=50)):
@@ -29,3 +29,9 @@ def test_late_evening_waits():
 def test_bad_input_is_ignored():
     house = House.from_params({"kwp": "nan", "dryer_h": "99", "day_rate": "x"})
     assert house.kwp == 4.0 and house.dryer_h == 6 and house.day_rate == 0.35
+
+def test_night_dehumidifier_runs_at_cheap_rate():
+    plan = advise([day()], House(), 50, 8)[0]["dehumidifier"]
+    assert plan["then"] == 23 and plan["start"] + 2 <= 23
+    anytime = advise([day()], House(night_dehum=0), 50, 8)[0]["dehumidifier"]
+    assert plan["cost"] < anytime["cost"]

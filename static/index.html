@@ -29,6 +29,7 @@ details>div{margin-top:8px}
 .axis{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)}
 label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;font-size:14px}
 input[type=number]{width:90px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.tick{margin-top:10px;cursor:pointer}.tick input{width:22px;height:22px;accent-color:var(--bar)}
 input[type=range]{width:100%;accent-color:var(--bar)}
 summary{cursor:pointer;font-weight:600}
 h3{font-size:13px;color:var(--ink2);margin:14px 0 4px}
@@ -44,6 +45,7 @@ button{padding:10px 16px;border:0;border-radius:10px;background:var(--bar);color
 <section class="card">
   <label for="soc"><b>How full is the battery?</b><span id="socv"></span></label>
   <input id="soc" type="range" min="0" max="100" step="5">
+  <label class="tick"><span>Dehumidifier at night only (cheap rate)</span><input id="night" type="checkbox" checked></label>
 </section>
 <div id="rest" hidden>
 <section class="card"><div class="stats" id="stats"></div></section>
@@ -92,10 +94,12 @@ function buildForm(house){
   }
   const b=el("button","Save and recalculate");f.append(b);
 }
+let night=store.get("night");
 let seq=0;
 async function load(){
   const mine=++seq;
   const q=new URLSearchParams({...saved,soc:$("soc").value});
+  if(night!==null)q.set("night_dehum",night);
   try{
     const r=await fetch("/api/advice?"+q);
     if(!r.ok)throw new Error((await r.json()).detail);
@@ -110,8 +114,8 @@ const words={dry:["🌀","Use the dryer"],hang:["💧","Use the dehumidifier"],w
 function explain(t){
   const p=t.verdict==="dry"?t.dryer:t.verdict==="hang"?t.dehumidifier:null;
   if(!p)return["It's too late to start a wash today.",""];
-  const then=t.verdict==="dry"?"then into the dryer":"then hang it up with the dehumidifier on";
-  return[`Start the wash at ${hh(p.start)}, ${then} at ${hh(p.then)}.`,p.cost>0.005?`About €${p.cost.toFixed(2)} of electricity.`:"Solar covers it."];
+  const then=t.verdict==="dry"?`then into the dryer at ${hh(p.then)}`:`hang it up, and run the dehumidifier from ${hh(p.then)}`;
+  return[`Start the wash at ${hh(p.start)}, ${then}.`,p.cost>0.005?`About €${p.cost.toFixed(2)} of electricity.`:"Solar covers it."];
 }
 function drawSun(d,t){
   const mins=s=>+s.slice(0,2)*60+ +s.slice(3),x=m=>m/1440*320;
@@ -132,6 +136,7 @@ function drawSun(d,t){
   $("sun").setAttribute("aria-label",`Sunrise ${t.sunrise}, sunset ${t.sunset}`);
 }
 function render(d){
+  $("night").checked=!!d.house.night_dehum;
   const t=d.days[0];
   $("head").textContent=`${day(t.date,{weekday:"long",day:"numeric",month:"long"})} · ${d.place} · updated ${d.updated}`;
   const[main,extra]=explain(t);
@@ -153,11 +158,12 @@ function render(d){
   const w=$("week");w.replaceChildren();
   for(const x of d.days.slice(1)){
     const p=x.verdict==="dry"?x.dryer:x.dehumidifier;
-    row(w,day(x.date,{weekday:"long",day:"numeric"}),words[x.verdict].join(" ")+(p?` · €${p.cost.toFixed(2)}`:""));
+    row(w,day(x.date,{weekday:"long",day:"numeric"}),words[x.verdict][0]+" "+{dry:"Dryer",hang:"Dehumidifier",wait:"Wait"}[x.verdict]+(p?` · €${p.cost.toFixed(2)}`:""));
   }
   if(!$("form").children.length)buildForm(d.house);
   $("rest").hidden=false;
 }
+$("night").onchange=()=>{night=$("night").checked?1:0;store.set("night",night);load()};
 $("soc").oninput=showSoc;
 $("soc").onchange=()=>{store.set("soc",+$("soc").value);load()};
 $("form").onsubmit=e=>{e.preventDefault();saved=Object.fromEntries(new FormData(e.target));store.set("house",saved);load();scrollTo(0,0)};
