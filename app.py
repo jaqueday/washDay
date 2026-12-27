@@ -46,6 +46,7 @@ async def advice(request: Request, soc: float = 50):
     results = advise(days, house, soc if soc == soc else 50, start)
     for day, result in zip(days, results):
         result.update({k: day[k] for k in ("sunrise", "sunset", "daylight_h", "sunshine_h")})
+        result["rain"] = [h["rain_prob"] for h in day["hours"]]
         temps = [h["temp"] for h in day["hours"]]
         result.update(tmin=min(temps), tmax=max(temps))
     return {"place": PLACE, "lat": LAT, "lon": LON, "now_minute": now.minute, "updated": now.strftime("%H:%M"), "now_hour": now.hour,

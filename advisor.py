@@ -141,8 +141,8 @@ def dry_window(hours, day, min_hours=4):
         if len(run) > len(best):
             best = run
         # TODO 2
-    if len(run) > len(best):
-        best = run
+    if len(best) < min_hours:
+        return None
     return best[0], best[-1] + 1   # hang, collect
 
 def advise_day(day, house, soc, start=0):
@@ -167,7 +167,7 @@ def advise_day(day, house, soc, start=0):
     soc_end = simulate(pv, house, soc, start=start)[1]
     return {"date": day["date"], "verdict": verdict, "title": title, "why": why,
             "dryer": dryer, "dehumidifier": dehum,
-            "solar_kwh": sum(pv[start:]), "solar_total_kwh": sum(pv), "pv": pv,
+            "solar_kwh": sum(pv[start:]), "solar_total_kwh": sum(pv), "pv": pv, "line": dry_window(hours, day),
             "soc_end": soc_end}
 
 def advise(days, house, soc_percent, now_hour):

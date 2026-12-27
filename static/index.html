@@ -21,9 +21,9 @@ a{color:var(--bar)}p{margin:0 0 6px}.muted{color:var(--ink2);font-size:14px}
 .stats b{display:block;font-size:20px}
 .row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
 .row:first-of-type{border-top:0}.row span:last-child{text-align:right;color:var(--ink2)}
-#bars{display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1px solid var(--line)}
-#bars div{flex:1;height:100%;display:flex;align-items:flex-end}
-#bars i{display:block;width:100%;background:var(--bar);border-radius:4px 4px 0 0}
+.bars{display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1px solid var(--line)}
+.bars div{flex:1;height:100%;display:flex;align-items:flex-end}
+.bars i{display:block;width:100%;background:var(--bar);border-radius:4px 4px 0 0}
 #sun{display:block;width:100%;height:auto;margin:6px 0 2px}
 #sun text{fill:var(--ink2);font-size:11px}
 details>div{margin-top:8px}
@@ -49,13 +49,23 @@ button{padding:10px 16px;border:0;border-radius:10px;background:var(--bar);color
   <label class="tick"><span>Dehumidifier at night only (cheap rate)</span><input id="night" type="checkbox" checked></label>
 </section>
 <div id="rest" hidden>
+  <section class="card" id="line" hidden>
+  <h2>Outdoor drying opportunity</h2>
+  <p id="linetext"></p>
+</section>
 <section class="card"><div class="stats" id="stats"></div></section>
 <section class="card">
   <h2>Sun and solar today</h2>
   <p class="muted" id="place"></p>
   <svg id="sun" viewBox="0 0 320 112" role="img"></svg>
-  <div id="bars"></div><div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  <div id="bars" class="bars"></div>
   <p class="muted" id="tip" style="margin-top:6px">Bars show estimated solar power. Tap one for that hour.</p>
+</section>
+<section class="card">
+  <h2>Chance of rain today</h2>
+  <div id="rainbars" class="bars"></div>
+  <div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  <p class="muted" id="raintip">Tap a bar to see that hour. No bar means no chance of rain.</p>
 </section>
 <section class="card"><h2>Days ahead</h2><div id="week"></div>
   </section>
@@ -144,6 +154,10 @@ function render(d){
   $("title").textContent=words[t.verdict].join(" ");$("why").textContent=main;$("when").textContent=extra;
   $("place").textContent=`Calculated for ${d.place} (${d.lat.toFixed(3)}, ${d.lon.toFixed(3)})`;
   drawSun(d,t);
+  $("line").hidden = !t.line;
+  if (t.line) {
+    $("linetext").textContent = `Hang at ${hh(t.line[0])}, collect by ${hh(t.line[1])}.`;
+  }
   $("stats").replaceChildren(...[
     ["Temperature",Math.round(d.now.temp)+"°C"],["Humidity",Math.round(d.now.humidity)+"%"],["Cloud",Math.round(d.now.cloud)+"%"],
     ["Sunrise",t.sunrise],["Sunset",t.sunset],["Sunshine",t.sunshine_h.toFixed(1)+" h"],
@@ -163,6 +177,14 @@ function render(d){
   }
   if(!$("form").children.length)buildForm(d.house);
   $("rest").hidden=false;
+  $("rainbars").replaceChildren(...t.rain.map((v, h) => {
+  const column = el("div", ""), bar = el("i", "");
+  bar.style.height = v + "%";
+  column.append(bar);
+  column.onclick = column.onmouseenter = () =>
+    $("raintip").textContent = `${hh(h)}: ${Math.round(v)}% chance of rain`;
+  return column;
+}));
 }
 $("night").onchange=()=>{night=$("night").checked?1:0;store.set("night",night);load()};
 $("soc").oninput=showSoc;
