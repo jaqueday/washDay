@@ -1,7 +1,7 @@
 from advisor import House, advise, simulate, extra_cost
 
 def day(gti=0, humidity=90):
-    hours = [{"temp": 9, "humidity": humidity, "wind": 10, "cloud": 80,
+    hours = [{"temp": 9, "humidity": humidity, "wind": 10, "cloud": 80, "rain_mm": 0, "rain_prob": 0,
               "gti": gti if 9 <= h < 16 else 0} for h in range(24)]
     return {"date": "2026-12-26", "hours": hours, "sunrise_h": 8.7, "sunset_h": 18.0}
 

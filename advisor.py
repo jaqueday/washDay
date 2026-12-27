@@ -128,6 +128,23 @@ def pv_by_hour(hours, house):
     return [(house.kwp * w["gti"] + house.kwp2 * w.get("gti2", 0.0)) / 1000 * house.performance
             for w in hours]
 
+def dry_window(hours, day, min_hours=4):
+    best, run = [], []
+    for h in range(24):
+        w = hours[h]
+        after_sunrise = h >= day["sunrise_h"]
+        before_sunset = h + 1 <= day["sunset_h"]
+        no_chance = w["rain_prob"] == 0
+        no_rain = w["rain_mm"] == 0
+        ok = after_sunrise and before_sunset and no_chance and no_rain
+        run = run + [h] if ok else []
+        if len(run) > len(best):
+            best = run
+        # TODO 2
+    if len(run) > len(best):
+        best = run
+    return best[0], best[-1] + 1   # hang, collect
+
 def advise_day(day, house, soc, start=0):
     hours = day["hours"]
     pv = pv_by_hour(hours, house)

@@ -3,7 +3,7 @@ import time
 import httpx
 
 URL = "https://api.open-meteo.com/v1/forecast"
-HOURLY = ("temperature_2m,relative_humidity_2m,"
+HOURLY = ("temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,"
           "wind_speed_10m,cloud_cover,global_tilted_irradiance")
 DAILY = "sunrise,sunset,daylight_duration,sunshine_duration"
 _cache = {}
@@ -41,6 +41,7 @@ def to_days(raw, raw2=None):
             j = min(i + 1, len(h["time"]) - 1)
             w = {"temp": num(h["temperature_2m"][i]), "humidity": num(h["relative_humidity_2m"][i]),
                  "wind": num(h["wind_speed_10m"][i]), "cloud": num(h["cloud_cover"][i]),
+                 "rain_mm": num(h["precipitation"][j]), "rain_prob": 100.0 if h["precipitation_probability"][j] is None else float(h["precipitation_probability"][j]),
                  "gti": num(h["global_tilted_irradiance"][j])}
             if raw2:
                 k = index2.get(h["time"][j])
